@@ -1,5 +1,11 @@
 import streamlit as st
-from magazyn import generuj_towary, laczna_liczba_sztuk, przyjecie, wydanie
+from magazyn import (
+    generuj_paragon,
+    generuj_towary,
+    laczna_liczba_sztuk,
+    przyjecie,
+    wydanie,
+)
 
 st.set_page_config(
     page_title="Magazyn spożywczy — Etap 1",
@@ -8,11 +14,20 @@ st.set_page_config(
 )
 
 st.title("Magazyn spożywczy — obsługa przyjęć i wydań")
-st.caption("Etap 1: dane wyłącznie w pamięci sesji (bez zapisu do pliku i bazy danych).")
+st.caption("Etap 1: dane wyłącznie w pamięci sesji, paragon generowany w pamięci do pobrania.")
 
 # Generujemy dane tylko raz na daną sesję użytkownika
 if "towary" not in st.session_state:
     st.session_state["towary"] = generuj_towary(seed=42)
+
+if "licznik_operacji" not in st.session_state:
+    st.session_state["licznik_operacji"] = 0
+
+if "ostatni_paragon" not in st.session_state:
+    st.session_state["ostatni_paragon"] = None
+
+if "ostatni_nazwa_pliku" not in st.session_state:
+    st.session_state["ostatni_nazwa_pliku"] = "paragon.txt"
 
 df_aktualny = st.session_state["towary"]
 istniejace_nazwy = df_aktualny["nazwa"].tolist()
@@ -30,7 +45,9 @@ with st.form("formularz_operacji", clear_on_submit=False):
     if tryb_wpisu == "Wybierz z listy" and istniejace_nazwy:
         towar = st.selectbox("Towar", options=istniejace_nazwy)
     else:
-        towar = st.text_input("Towar", placeholder="np. Herbata czarna ekspresowa (100 szt.)")
+        towar = st.text_input(
+            "Towar", placeholder="np. Herbata czarna ekspresowa (100 szt.)"
+        )
 
     ilosc = st.number_input("Ilość", min_value=1, step=1, value=1)
     operacja = st.radio(
@@ -44,17 +61,42 @@ with st.form("formularz_operacji", clear_on_submit=False):
 if zatwierdz:
     try:
         if operacja == "Przyjęcie":
-            st.session_state["towary"] = przyjecie(
-                st.session_state["towary"], towar, int(ilosc)
-            )
-            st.success(f"Przyjęto {int(ilosc)} szt. towaru: {towar.strip()}.")
+            nowy_df = przyjecie(st.session_state["towary"], towar, int(ilosc))
+            komunikat = f"Przyjęto {int(ilosc)} szt. towaru: {towar.strip()}."
         else:
-            st.session_state["towary"] = wydanie(
-                st.session_state["towary"], towar, int(ilosc)
-            )
-            st.success(f"Wydano {int(ilosc)} szt. towaru: {towar.strip()}.")
+            nowy_df = wydanie(st.session_state["towary"], towar, int(ilosc))
+            komunikat = f"Wydano {int(ilosc)} szt. towaru: {towar.strip()}."
+
+        st.session_state["towary"] = nowy_df
+        st.session_state["licznik_operacji"] += 1
+        nr_op = st.session_state["licznik_operacji"]
+
+        st.session_state["ostatni_paragon"] = generuj_paragon(
+            df_po_operacji=nowy_df,
+            nr_operacji=nr_op,
+            operacja=operacja,
+            nazwa=towar,
+            ilosc=int(ilosc),
+        )
+        prefiks = "PZ" if operacja == "Przyjęcie" else "WZ"
+        st.session_state["ostatni_nazwa_pliku"] = f"paragon_{prefiks}_{nr_op:04d}.txt"
+
+        st.success(komunikat)
     except ValueError as blad:
         st.error(str(blad))
+
+# Sekcja pobierania paragonu dla ostatniej udanej operacji
+if st.session_state["ostatni_paragon"] is not None:
+    st.subheader("Paragon ostatniej operacji")
+    with st.expander("Podgląd paragonu", expanded=False):
+        st.code(st.session_state["ostatni_paragon"], language="text")
+
+    st.download_button(
+        label="Pobierz paragon (.txt)",
+        data=st.session_state["ostatni_paragon"].encode("utf-8"),
+        file_name=st.session_state["ostatni_nazwa_pliku"],
+        mime="text/plain",
+    )
 
 # Aktualny stan magazynu pod formularzem
 st.subheader("Aktualny stan magazynu")
