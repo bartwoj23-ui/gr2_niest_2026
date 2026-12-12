@@ -1,3 +1,5 @@
+
+from datetime import datetime
 import random
 import pandas as pd
 
@@ -81,7 +83,44 @@ def wydanie(df: pd.DataFrame, nazwa: str, n: int) -> pd.DataFrame:
 
 
 def laczna_liczba_sztuk(df: pd.DataFrame) -> int:
-    """Dodatkowa funkcja: zwraca łączną liczbę wszystkich sztuk w magazynie."""
+    """Zwraca łączną liczbę wszystkich sztuk w magazynie."""
     if df.empty:
         return 0
     return int(df["liczba"].sum())
+
+
+def generuj_paragon(
+    df_po_operacji: pd.DataFrame,
+    nr_operacji: int,
+    operacja: str,
+    nazwa: str,
+    ilosc: int,
+) -> str:
+    """Tworzy tekstowy paragon / potwierdzenie operacji magazynowej w pamięci."""
+    nazwa_czyszczona = nazwa.strip()
+    maska = df_po_operacji["nazwa"] == nazwa_czyszczona
+    stan_po = (
+        int(df_po_operacji.loc[maska, "liczba"].iloc[0])
+        if maska.any()
+        else 0
+    )
+    lacznie_po = laczna_liczba_sztuk(df_po_operacji)
+    teraz = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    typ_dokumentu = "PZ (Przyjęcie)" if operacja == "Przyjęcie" else "WZ (Wydanie)"
+
+    linie = [
+        "==========================================",
+        "      MAGAZYN SPOŻYWCZY - PARAGON / KWIT   ",
+        "==========================================",
+        f"Nr operacji : #{nr_operacji:04d}",
+        f"Data/czas   : {teraz}",
+        f"Typ ruchu   : {typ_dokumentu}",
+        "------------------------------------------",
+        f"Towar       : {nazwa_czyszczona}",
+        f"Ilosc       : {int(ilosc)} szt.",
+        f"Stan po     : {stan_po} szt.",
+        f"Suma w mag. : {lacznie_po} szt.",
+        "==========================================",
+        "Dokument wygenerowany automatycznie.",
+    ]
+    return "\n".join(linie)
